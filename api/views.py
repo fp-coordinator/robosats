@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.errors import new_error
-from api.logics import Logics
+from api.logics import Logics, order_lock, withdrawable_rewards
 from api.tasks import cache_market
 from api.models import (
     Currency,
@@ -98,6 +98,15 @@ class MakerView(CreateAPIView):
 
     @extend_schema(**MakerViewSchema.post)
     def post(self, request):
+        # One make at a time per robot: closes the check-then-create race between
+        # validate_already_maker_or_taker and order.save() (fixed upstream after 0.8.7).
+        robot = getattr(request.user, "robot", None)
+        if not request.user.is_authenticated or robot is None:
+            return Response(new_error(1036), status.HTTP_400_BAD_REQUEST)
+        with order_lock(robot.pk, space=7392):
+            return self._post(request)
+
+    def _post(self, request):
         serializer = self.serializer_class(data=request.data)
 
         if not request.user.is_authenticated:
@@ -553,7 +562,20 @@ class OrderView(viewsets.ViewSet):
         """
         Here takes place all of the updates to the order object.
         That is: take, confim, cancel, dispute, update_invoice or rate.
+
+        Every action runs holding the order's lock (Logics.order_lock), so
+        concurrent requests on the same order (e.g. several simultaneous
+        'cancel' or 'confirm') are serialized: the second one waits and then
+        sees the state left by the first one. Requires PostgreSQL.
         """
+        try:
+            order_id = int(request.GET.get(self.lookup_url_kwarg))
+        except (ValueError, TypeError):
+            return Response(new_error(1042), status.HTTP_404_NOT_FOUND)
+        with order_lock(order_id):
+            return self._take_update_confirm_dispute_cancel(request)
+
+    def _take_update_confirm_dispute_cancel(self, request):
         order_id = request.GET.get(self.lookup_url_kwarg)
 
         serializer = UpdateOrderSerializer(data=request.data)
@@ -612,16 +634,15 @@ class OrderView(viewsets.ViewSet):
                         return Response(context, status=status.HTTP_400_BAD_REQUEST)
 
                 # Serialize concurrent take/make attempts from the same robot by locking
-                # its row for the duration of the check-then-create. This closes the TOCTOU
-                # window between validate_already_maker_or_taker (SELECT) and
-                # TakeOrder.objects.create() that would otherwise allow parallel requests to
-                # each observe "no active order" and both succeed in taking an order.
-                with transaction.atomic():
-                    Robot.objects.select_for_update().get(pk=request.user.robot.pk)
-
-                    valid, context, _ = Logics.validate_already_maker_or_taker(
-                        request.user
-                    )
+                # via advisory lock (non-transactional: each step is committed as it
+                # happens, so a payment already sent cannot be rolled back by a later
+                # error in the same request). Closes the TOCTOU window between
+                # validate_already_maker_or_taker (SELECT) and TakeOrder.objects.create().
+                robot = getattr(request.user, "robot", None)
+                if robot is None:
+                    return Response(new_error(1036), status.HTTP_400_BAD_REQUEST)
+                with order_lock(robot.pk, space=7392):
+                    valid, context, _ = Logics.validate_already_maker_or_taker(request.user)
                     if not valid:
                         return Response(context, status=status.HTTP_409_CONFLICT)
 
@@ -814,7 +835,7 @@ class RobotView(APIView):
         context["hash_id"] = user.robot.hash_id
         context["public_key"] = user.robot.public_key
         context["encrypted_private_key"] = user.robot.encrypted_private_key
-        context["earned_rewards"] = user.robot.earned_rewards
+        context["earned_rewards"] = withdrawable_rewards(user.robot)
         context["wants_stealth"] = user.robot.wants_stealth
         context["nostr_pubkey"] = user.robot.nostr_pubkey
 
