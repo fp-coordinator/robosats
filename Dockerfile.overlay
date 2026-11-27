@@ -8,3 +8,6 @@ COPY api/logics.py /usr/src/robosats/api/logics.py
 COPY api/management/commands/follow_invoices.py /usr/src/robosats/api/management/commands/follow_invoices.py
 COPY api/models/order.py /usr/src/robosats/api/models/order.py
 COPY api/views.py /usr/src/robosats/api/views.py
+COPY api/errors.py /usr/src/robosats/api/errors.py
+COPY api/serializers.py /usr/src/robosats/api/serializers.py
+COPY api/utils.py /usr/src/robosats/api/utils.py
