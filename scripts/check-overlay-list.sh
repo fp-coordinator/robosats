@@ -34,7 +34,7 @@ if [ -n "$migration_files" ]; then
 fi
 
 want=$(echo "$all_py" | grep -Ev "^api/(tests|migrations)/" | sort || true)
-have=$(grep -E "^COPY " Dockerfile.overlay | awk '{print $2}' | sort || true)
+have=$(grep -E "^COPY api/" Dockerfile.overlay | awk '{print $2}' | sort || true)
 
 if [ "$want" != "$have" ]; then
     echo "MISMATCH: patched files vs Dockerfile.overlay COPY list (< expected, > actual)"

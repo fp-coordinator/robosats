@@ -11,3 +11,5 @@ COPY api/views.py /usr/src/robosats/api/views.py
 COPY api/errors.py /usr/src/robosats/api/errors.py
 COPY api/serializers.py /usr/src/robosats/api/serializers.py
 COPY api/utils.py /usr/src/robosats/api/utils.py
+COPY frontend/templates/frontend/basic.html /usr/src/robosats/frontend/templates/frontend/basic.html
+COPY frontend/templates/frontend/pro.html /usr/src/robosats/frontend/templates/frontend/pro.html
