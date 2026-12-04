@@ -1,4 +1,4 @@
-FROM recksato/robosats@sha256:fc410360e9dfa897a5a8d6dc62935ff10a70e5f25c11f15ccc01461392c92b39
+FROM recksato/robosats@sha256:4ed5970b78aba799bae535da69cba4699b00df399efdb4ab97d8d9013d4561ba
 
 COPY api/admin.py /usr/src/robosats/api/admin.py
 COPY api/lightning/cln.py /usr/src/robosats/api/lightning/cln.py
